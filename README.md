@@ -78,8 +78,8 @@ they will follow once they are tidied.
 
 ## License
 
-Not chosen yet - until it is, all rights are reserved by the author. Ask if you want to use
-something.
+MIT - see `LICENSE`. It covers the code in this repository, which is the author's own work.
+Panasonic's firmware is not part of it and is not covered.
 
 ## Thanks
 
