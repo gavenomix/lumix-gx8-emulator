@@ -1,0 +1,33 @@
+# Private: this body's own data (contains the serial). Never commit, never share.
+body_backup/
+
+# The key and everything derived from it; regenerate with tools/decrypt_firmware.py
+key/
+decrypted/
+firmware/
+ram/
+
+# Big generated analysis output (re-create with the Ghidra scripts)
+notes/ghidra_out/
+
+# Built patch outputs (the patch.md and builder inputs are tracked, the binaries are not)
+dev/*/out/
+
+# Local machine files
+.claude/settings.local.json
+__pycache__/
+*.pyc
+
+# The C core is built on demand from tools/emu/ccore/gx8core.c
+tools/emu/ccore/build/
+
+# The pretend SD card's contents (the owner's own camera files); only its README is tracked
+sdcard/*
+!sdcard/README.md
+
+# The pretend sensor's picture (the owner's own file)
+sensor/*
+!sensor/README.md
+
+# Generated copies of tools/emu with another firmware version's addresses (dev/fw_update/port.py)
+dev/emu_*/

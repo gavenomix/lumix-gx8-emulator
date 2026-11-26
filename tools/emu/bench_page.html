@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GX8 Bench</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a workbench. The camera sits on it as one object (top plate above, back below);
+   the bench notes (state, queue, legend) run down the right. Dark-first: it is a camera. */
+:root{
+  --bench:#14171c; --bench2:#1b1f26; --ink:#e8ebf0; --dim:#98a1b0; --line:#2b313b;
+  --body:#23262c; --body2:#2d3138; --edge:#3b414b; --cap:#c9ced8; --engrave:#aeb5c2;
+  --metal:#3a3f49; --metal2:#4a505c;
+  --accent:#ff7a2f; --accent-ink:#1a0d04; --live:#3ddc97; --seen:#f2c14e; --none:#6f7786;
+  --rec:#c0362c; --lcd:#000;
+  --display:"Barlow Semi Condensed","Arial Narrow",sans-serif;
+  --text:"IBM Plex Sans",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:dark;
+}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){
+  --bench:#eceef1; --bench2:#ffffff; --ink:#181c22; --dim:#5d6675; --line:#d5d9e0;
+  --body:#2a2d33; --body2:#353941; --edge:#474d58; --cap:#d3d8e0; --engrave:#b9c0cc;
+  --metal:#424854; --metal2:#535a67;
+  --accent:#e2600f; --accent-ink:#fff; --live:#0f8a5b; --seen:#a8780a; --none:#7b8493;
+  --rec:#b3261e; color-scheme:light;}}
+:root[data-theme="light"]{
+  --bench:#eceef1; --bench2:#ffffff; --ink:#181c22; --dim:#5d6675; --line:#d5d9e0;
+  --body:#2a2d33; --body2:#353941; --edge:#474d58; --cap:#d3d8e0; --engrave:#b9c0cc;
+  --metal:#424854; --metal2:#535a67;
+  --accent:#e2600f; --accent-ink:#fff; --live:#0f8a5b; --seen:#a8780a; --none:#7b8493;
+  --rec:#b3261e; color-scheme:light;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bench);color:var(--ink);font:15px/1.5 var(--text);
+  padding-block:22px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto;display:grid;gap:18px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}
+h1{font:700 28px/1 var(--display);letter-spacing:.02em;margin:0;text-transform:uppercase}
+h1 em{font-style:normal;color:var(--accent)}
+.tag{font:500 12px var(--mono);color:var(--dim)}
+.banner{font-size:13px;color:var(--dim);border-left:3px solid var(--accent);padding:2px 0 2px 10px;
+  max-width:72ch;margin:0}
+.bench{display:grid;gap:18px;grid-template-columns:minmax(0,1fr) 300px;align-items:start}
+@media (max-width:980px){.bench{grid-template-columns:1fr}}
+h2{font:600 13px var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);
+  margin:0 0 10px}
+
+/* ---- the camera ---- */
+.camera{display:grid;min-width:0}
+.plate,.back{background:linear-gradient(180deg,var(--body2),var(--body));border:1px solid var(--edge);
+  color:var(--cap)}
+.plate{border-radius:16px 16px 0 0;border-bottom:0;padding:18px 18px 16px;display:flex;flex-wrap:wrap;
+  gap:18px 26px;align-items:flex-end;justify-content:space-between}
+.back{border-radius:0 0 16px 16px;padding:16px;display:grid;gap:16px;
+  grid-template-columns:minmax(0,1fr) 208px}
+@media (max-width:700px){.back{grid-template-columns:1fr}}
+.grp{display:grid;gap:8px;justify-items:center;min-width:0}
+.lbl{font:600 11px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--engrave);
+  display:flex;align-items:center;gap:6px;white-space:nowrap}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--none);flex:none;display:inline-block}
+.dot.live{background:var(--live)}.dot.seen{background:var(--seen)}
+.ctl{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;align-items:center}
+.pair{display:flex;align-items:center;gap:4px}
+.pair span{font:600 10.5px var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--engrave);
+  margin-right:2px}
+
+/* knurled metal */
+.knurl{background:repeating-conic-gradient(var(--metal2) 0 3deg,var(--metal) 3deg 6deg);
+  border:1px solid var(--edge);border-radius:50%}
+.index{position:absolute;top:-9px;left:50%;width:4px;height:12px;margin-left:-2px;background:var(--accent);
+  border-radius:2px;z-index:3}
+
+/* mode dial stacked on the exposure dial, as on the camera */
+.stack{position:relative;width:224px;height:224px;flex:none}
+.stack .ev{position:absolute;inset:0}
+.stack .evface{position:absolute;inset:9px;border-radius:50%;background:var(--body);
+  border:1px solid var(--edge);transition:transform .3s ease}
+.stack .mode{position:absolute;inset:44px;z-index:1}
+.stack .modeface{position:absolute;inset:8px;border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,var(--metal2),var(--metal));border:1px solid var(--edge);
+  transition:transform .3s ease}
+.tick{position:absolute;left:50%;top:50%;width:0;height:0}
+.tick b{position:absolute;text-align:center;font:700 12px var(--display);letter-spacing:.04em;
+  color:var(--engrave)}
+.evface .tick b{left:-16px;top:-97px;width:32px}
+.evface .tick i{position:absolute;left:-1.5px;top:-97px;width:3px;height:3px;border-radius:50%;
+  background:var(--none)}
+.modeface .tick b{left:-22px;top:-56px;width:44px;font-size:12.5px;color:var(--cap)}
+.tick.on b{color:var(--accent)}
+.readout{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:2;text-align:center;
+  font:700 13px/1.1 var(--display);letter-spacing:.06em;color:var(--cap);pointer-events:none;
+  background:var(--body);border:1px solid var(--edge);border-radius:999px;padding:5px 9px;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.evface,.modeface,.wheel .knurl{transition:none}}
+
+/* a click wheel with a button in the middle */
+.wheel{position:relative;width:112px;height:112px;flex:none}
+.wheel .knurl{position:absolute;inset:0;transition:transform .2s ease}
+.wheel button{position:absolute;inset:26px;border-radius:50%;min-height:0;padding:0;z-index:1}
+.wheel .shutter{background:var(--cap);color:var(--body);border-color:var(--cap)}
+
+button{font:600 12px var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--cap);
+  background:var(--body2);border:1px solid var(--edge);border-radius:8px;min-height:38px;padding:6px 10px;
+  cursor:pointer;transition:transform .06s,background .15s}
+button:hover{background:var(--edge)}
+button:active{transform:translateY(1px) scale(.97);background:var(--accent);color:var(--accent-ink)}
+.wheel .shutter:active{background:var(--accent);color:var(--accent-ink)}
+button:focus-visible,input:focus-visible,.lcd:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button.round{border-radius:999px;min-width:38px;padding:6px}
+button.rec{width:46px;height:46px;border-radius:50%;background:var(--rec);border-color:var(--rec);color:#fff}
+.switch{display:flex;border:1px solid var(--edge);border-radius:999px;overflow:hidden}
+.switch button{border:0;border-radius:0;min-height:34px}
+.switch button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+
+/* the back */
+.lcdwrap{min-width:0;display:grid;gap:8px;align-content:start}
+.lcd{position:relative;background:var(--lcd);border-radius:6px;aspect-ratio:3/2;overflow:hidden;
+  border:1px solid #000;cursor:crosshair;max-width:100%}
+.lcd img{width:100%;height:100%;display:block;object-fit:cover;-webkit-user-drag:none;user-select:none}
+.ping{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;
+  border:2px solid var(--accent);pointer-events:none;animation:ping .5s ease-out forwards}
+@keyframes ping{to{transform:scale(2.2);opacity:0}}
+@media (prefers-reduced-motion:reduce){.ping{animation-duration:.01s}}
+.under{display:flex;flex-wrap:wrap;gap:6px 12px;font:400 12px var(--mono);color:var(--engrave)}
+.keys{display:grid;gap:12px;align-content:start}
+.krow{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.krow.two{grid-template-columns:repeat(2,1fr)}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;align-items:center}
+.pad small{display:block;font:500 9px var(--display);letter-spacing:.1em;color:var(--engrave)}
+.pad .set{border-radius:999px;min-height:52px;background:var(--edge)}
+.lever{display:grid;gap:6px}
+
+/* bench notes */
+.notes{display:grid;gap:14px;min-width:0}
+.card{background:var(--bench2);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.state{display:grid;gap:9px}
+.state label{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--accent)}
+input[type=range]{width:120px;accent-color:var(--accent)}
+.queue{list-style:none;margin:0;padding:0;font:400 12.5px var(--mono);display:grid;gap:4px;
+  max-height:230px;overflow:auto}
+.queue li{display:flex;gap:8px;align-items:baseline}
+.queue time{color:var(--dim);font-variant-numeric:tabular-nums}
+.queue .empty{color:var(--dim)}
+.legend{display:grid;gap:6px;font-size:13px}
+.legend span{display:flex;gap:8px;align-items:center}
+.count{font-size:13px;color:var(--dim);margin:0 0 4px}
+.count strong{font:700 22px var(--display);color:var(--ink);margin-right:4px}
+</style>
+</head><body>
+<style>
+/* live page additions */
+button:disabled{opacity:.38;cursor:not-allowed}
+button:disabled:hover{background:var(--body2)}
+button.rec:disabled:hover{background:var(--rec)}
+.wheel .shutter:disabled:hover{background:var(--cap)}
+button.held{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.lcd .wait{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;
+  color:var(--engrave);font:500 13px var(--text);padding:18px}
+.lcd .wait[hidden],.lcd img[hidden]{display:none}
+.status{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.pill{font:500 12px var(--mono);border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--dim)}
+.pill b{color:var(--ink);font-weight:500}
+.pill.ok b{color:var(--live)} .pill.wait b{color:var(--seen)} .pill.bad b{color:var(--rec)}
+.saw{font:400 12px/1.6 var(--mono);color:var(--dim);margin:0;display:grid;gap:2px}
+.saw b{color:var(--ink);font-weight:500}
+.steps{list-style:none;margin:0;padding:0;font-size:13px;display:grid;gap:4px}
+.steps li{display:flex;gap:8px;align-items:center}
+details.card summary{cursor:pointer;font:600 13px var(--display);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+details.card pre{font:400 11.5px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;margin:10px 0 0;color:var(--dim)}
+.nolist{list-style:none;margin:8px 0 0;padding:0;font-size:12px;color:var(--dim);display:grid;gap:3px}
+label.off{color:var(--dim)}
+.hbtn{min-height:30px;padding:3px 12px;background:var(--bench2);color:var(--ink);border-color:var(--line)}
+</style>
+
+<div class="wrap">
+<header>
+  <h1>GX8 <em>Bench</em></h1>
+  <span class="tag">pretend camera · firmware 2.2 · emulator, not the camera</span>
+  <button class="hbtn" id="pause" type="button">Pause</button>
+</header>
+<div class="status" id="status"><span class="pill wait"><b>connecting</b></span></div>
+<p class="banner" id="banner">The real firmware is running on this PC. The screen is painted from the firmware's own
+drawing calls. Controls with a green dot feed the firmware the same readings the real camera showed when that
+control was used (read from the body on 2026-11-19). Greyed-out controls are not connected: their inputs have not
+been found yet (the boxes under "Body state" only show what the bench was started with). Wait for
+"buttons ready" in the line above before pressing anything.
+<strong id="pbnote">Playback:</strong> <span id="pbtext">checking how this bench was started ...</span></p>
+
+<div class="bench">
+<section class="camera" aria-label="Camera">
+  <div class="plate" aria-label="Top plate">
+
+    <div class="grp">
+      <span class="lbl"><i class="dot" data-dot="mode,ev"></i>Mode dial on the exposure dial</span>
+      <div class="stack">
+        <div class="ev knurl"><div class="evface" id="evface"></div></div>
+        <div class="mode knurl"><div class="modeface" id="modeface"></div></div>
+        <i class="index"></i>
+        <div class="readout" id="readout">…</div>
+      </div>
+      <div class="ctl">
+        <div class="pair"><span>Mode</span>
+          <button class="round" data-dial="mode" data-d="-1" aria-label="Mode dial back">&#9664;</button>
+          <button class="round" data-dial="mode" data-d="1" aria-label="Mode dial forward">&#9654;</button></div>
+        <div class="pair"><span>Exposure</span>
+          <button class="round" data-dial="ev" data-d="-1" aria-label="Exposure dial minus">&minus;</button>
+          <button class="round" data-dial="ev" data-d="1" aria-label="Exposure dial plus">+</button></div>
+      </div>
+    </div>
+
+    <div class="grp">
+      <span class="lbl"><i class="dot" data-dot="rear_push"></i>Rear dial button · <i class="dot" data-dot="rear_dial,power"></i>Dial · Power</span>
+      <div class="wheel" id="rear"><div class="knurl"></div>
+        <button data-key="rear_push" aria-label="Button in the centre of the rear dial">Push</button></div>
+      <div class="ctl">
+        <div class="pair">
+          <button class="round" data-wheel="rear" data-dir="thumb_left" aria-label="Rear dial, thumb to the left (out: thumbnails, calendar)">&#9664;</button>
+          <button class="round" data-wheel="rear" data-dir="thumb_right" aria-label="Rear dial, thumb to the right (zoom in)">&#9654;</button></div>
+        <div class="switch" role="group" aria-label="Power lever">
+          <button data-none="power" aria-pressed="false">Off</button>
+          <button data-none="power" aria-pressed="true">On</button></div>
+      </div>
+    </div>
+
+    <div class="grp">
+      <span class="lbl"><i class="dot" data-dot="shutter_full,shutter_half,front_dial"></i>Shutter in the front dial</span>
+      <div class="wheel" id="front"><div class="knurl"></div>
+        <button class="shutter" data-none="shutter_full" aria-label="Shutter, full press">Full</button></div>
+      <div class="ctl">
+        <div class="pair">
+          <button class="round" data-wheel="front" data-dir="left" aria-label="Front dial left">&#9664;</button>
+          <button class="round" data-wheel="front" data-dir="right" aria-label="Front dial right">&#9654;</button></div>
+        <button data-none="shutter_half">Half</button>
+      </div>
+    </div>
+
+    <div class="grp">
+      <span class="lbl"><i class="dot" data-dot="movie"></i>Movie · <i class="dot" data-dot="fn_top"></i>Fn</span>
+      <button class="rec" data-none="movie" aria-label="Motion picture button">&#9679;</button>
+      <button class="round" data-key="fn_top" aria-label="Fn button on the top plate">Fn</button>
+    </div>
+  </div>
+
+  <div class="back" aria-label="Back of the camera">
+    <div class="lcdwrap">
+      <div class="lcd" id="lcd" role="img" aria-label="Camera screen, painted from the firmware's drawing calls">
+        <img id="screen" alt="" draggable="false" hidden>
+        <div class="wait" id="lcdwait">Starting up. The pretend camera needs a few minutes to reach its first picture.</div>
+      </div>
+      <div class="under"><span>720 &times; 480</span><span id="picinfo">no picture yet</span>
+        <span>no live image &middot; no card</span><span id="touch">touch: not connected</span></div>
+    </div>
+    <div class="keys">
+      <div class="krow"><button data-key="lvf">LVF</button><button data-key="fn_lever">Fn lever</button>
+        <button data-key="afae">AF/AE</button></div>
+      <div class="lever"><span class="lbl"><i class="dot" data-dot="focus"></i>Focus lever</span>
+        <div class="switch" role="group" aria-label="Focus mode lever">
+          <button aria-pressed="false" data-set="focus" data-v="AFS">AFS</button>
+          <button aria-pressed="false" data-set="focus" data-v="AFC">AFC</button>
+          <button aria-pressed="false" data-set="focus" data-v="MF">MF</button></div></div>
+      <div class="krow"><button data-key="qmenu">Q.Menu</button><button data-key="play">Play</button>
+        <button data-key="disp">Disp.</button></div>
+      <div class="pad" aria-label="Cursor buttons">
+        <span></span><button data-key="up">&#9650;<small>ISO</small></button><span></span>
+        <button data-key="left">&#9664;<small>AF</small></button>
+        <button class="set" data-key="menu">Menu<br>Set</button>
+        <button data-key="right">&#9654;<small>WB</small></button>
+        <span></span><button data-key="down">&#9660;<small>Drive</small></button><span></span></div>
+      <div class="krow two"><button data-key="fn_back">Fn back</button><button data-key="delete">Del / Back</button></div>
+      <div class="krow two"><span></span><button data-none="lens_release">Lens rel.</button></div>
+    </div>
+  </div>
+</section>
+
+<aside class="notes">
+  <div class="card"><h2>Body state</h2><div class="state">
+    <label for="s-batt"><span><i class="dot live" style="margin-right:6px"></i>Battery (body's reading)</span>
+      <input id="s-batt" type="range" min="0" max="3" step="1" value="3" disabled></label>
+    <label for="s-mon"><span><i class="dot live" style="margin-right:6px"></i>Monitor open</span>
+      <input id="s-mon" type="checkbox" checked></label>
+    <label for="s-card" class="off">Card in<input id="s-card" type="checkbox" disabled></label>
+    <label for="s-lens" class="off">Lens with contacts<input id="s-lens" type="checkbox" disabled></label>
+    <label for="s-eye" class="off">Eye at viewfinder<input id="s-eye" type="checkbox" disabled></label>
+    <label for="s-hdmi" class="off">HDMI plugged in<input id="s-hdmi" type="checkbox" disabled></label>
+  </div></div>
+  <div class="card"><h2>Input queue</h2>
+    <ul class="queue" id="queue" aria-live="polite"><li class="empty">Nothing sent. Press something on the camera.</li></ul></div>
+  <div class="card"><h2>What the firmware took in</h2><p class="saw" id="saw">…</p></div>
+  <div class="card"><h2>How real is each control</h2><div class="legend">
+    <p class="count"><strong id="n-live">0</strong>of <span id="n-all">…</span> controls reach the firmware</p>
+    <span><i class="dot live"></i>Connected: fed with the body's own reading</span>
+    <span><i class="dot seen"></i>Partly connected</span>
+    <span><i class="dot"></i>Not connected: input not found yet</span>
+    <ul class="nolist" id="nolist"></ul>
+  </div></div>
+  <details class="card" id="d-steps"><summary>How far it got</summary><ul class="steps" id="steps" style="margin-top:10px"></ul></details>
+  <details class="card" id="d-hood"><summary>Under the hood</summary><pre id="hood"></pre></details>
+  <details class="card" id="d-msgs"><summary>Messages between tasks</summary><pre id="msgs"></pre></details>
+  <details class="card" id="d-fwlog"><summary>The firmware's own log</summary><pre id="fwlog"></pre></details>
+</aside>
+</div>
+</div>
+
+<script>
+(function () {
+  var THIRD = ['', '⅓', '⅔'];
+  function evText(i) {                       // i = thirds of a stop, -9 .. +9
+    if (i === 0) return '0';
+    var a = Math.abs(i), whole = Math.floor(a / 3), part = THIRD[a % 3];
+    return (i > 0 ? '+' : '−') + (whole || '') + part;
+  }
+  var EV_STEP = 13, MODE_STEP = 360 / 11;
+  var S = null, C = {}, modes = [], builtModes = false, lastFrames = -1, wheel = { rear: 0 };
+  var modeface = document.getElementById('modeface'), evface = document.getElementById('evface');
+  for (var i = -9; i <= 9; i++) {
+    var t = document.createElement('span');
+    t.className = 'tick'; t.dataset.ev = i; t.style.transform = 'rotate(' + (i * EV_STEP) + 'deg)';
+    if (i % 3 === 0) { var b = document.createElement('b'); b.textContent = evText(i); t.appendChild(b); }
+    else { t.appendChild(document.createElement('i')); }
+    evface.appendChild(t);
+  }
+  function $(id) { return document.getElementById(id); }
+  function post(o) {
+    return fetch('/input', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(o) }).catch(function () {});
+  }
+  function text(el, s) { if (el.textContent !== s) el.textContent = s; }
+
+  // Touch screen: a click or drag on the picture is a finger on the camera's screen.
+  // The picture fills the 3:2 box exactly, so a point maps straight onto 720 x 480.
+  (function () {
+    var lcd = $('lcd'), down = false, lastMove = 0;
+    function point(e) {
+      var r = lcd.getBoundingClientRect();
+      var x = Math.floor((e.clientX - r.left) / r.width * 720), y = Math.floor((e.clientY - r.top) / r.height * 480);
+      return { x: Math.min(Math.max(x, 0), 719), y: Math.min(Math.max(y, 0), 479) };
+    }
+    lcd.style.cursor = 'crosshair'; lcd.style.touchAction = 'none';
+    lcd.addEventListener('pointerdown', function (e) {
+      if ($('screen').hidden || e.button !== 0) return;
+      e.preventDefault(); down = true; lcd.setPointerCapture(e.pointerId);
+      var p = point(e); post({ type: 'touch', action: 'down', x: p.x, y: p.y });
+    });
+    lcd.addEventListener('pointermove', function (e) {
+      if (!down) return;
+      var now = Date.now(); if (now - lastMove < 40) return; lastMove = now;
+      var p = point(e); post({ type: 'touch', action: 'move', x: p.x, y: p.y });
+    });
+    function up() { if (!down) return; down = false; post({ type: 'touch', action: 'up' }); }
+    lcd.addEventListener('pointerup', up);
+    lcd.addEventListener('pointercancel', up);
+  })();
+
+  function buildModes() {
+    modes.forEach(function (m, i) {
+      var t = document.createElement('span'), b = document.createElement('b');
+      t.className = 'tick'; t.style.transform = 'rotate(' + (i * MODE_STEP) + 'deg)';
+      b.textContent = m[0] === 'VID' ? 'VID M' : m[0]; t.appendChild(b); modeface.appendChild(t);
+    });
+    builtModes = true;
+  }
+
+  function render() {
+    C = {};
+    S.controls.forEach(function (c) { C[c.id] = c; });
+    if (!builtModes && S.modes) { modes = S.modes; MODE_STEP = 360 / modes.length; buildModes(); }
+
+    // header pills
+    var st = $('status'), running = S.status === 'running';
+    var cls = S.status.indexOf('stopped') === 0 ? 'bad' : (running && !S.paused ? 'ok' : 'wait');
+    st.innerHTML = '';
+    [[cls, S.paused ? 'paused' : S.status, ''],
+     [S.keys_ready ? 'ok' : 'wait', S.keys_ready ? 'buttons ready' : 'buttons not yet', S.keys_ready ? '' : '(firmware is still checking for a card; taps wait)'],
+     S.fw_error ? ['bad', 'firmware error box', '(its frame task reported ' + S.fw_error[1] + ' at ' + S.fw_error[0] + ' s: known problem)'] : null,
+     ['', S.virt.toFixed(2) + ' s', 'pretend time'],
+     ['', String(S.picture && S.picture.frames || 0), 'frames painted'],
+     ['', String(S.speed), 'turns / s'],
+     ['', S.updated, 'updated']].filter(Boolean).forEach(function (p) {
+      var el = document.createElement('span'), b = document.createElement('b');
+      el.className = 'pill ' + p[0]; b.textContent = p[1]; el.appendChild(b);
+      if (p[2]) el.appendChild(document.createTextNode(' ' + p[2]));
+      st.appendChild(el);
+    });
+    text($('pause'), S.paused ? 'Resume' : 'Pause');
+
+    // buttons
+    document.querySelectorAll('[data-key]').forEach(function (b) {
+      var c = C[b.dataset.key], ok = c && c.status === 'wired';
+      b.disabled = !ok;
+      b.classList.toggle('held', !!(c && c.held));
+      b.title = c ? c.label + (ok ? ' · ' + c.where + ' [' + c.tag + ']' : '') : '';
+    });
+    document.querySelectorAll('[data-wheel]').forEach(function (b) {
+      var c = C[b.dataset.wheel + '_dial'], ok = c && c.status === 'wired';
+      b.disabled = !ok;
+      b.title = c ? c.label + (ok ? ' · ' + c.where + ' [' + c.tag + ']' : '') : '';
+    });
+    document.querySelectorAll('[data-none]').forEach(function (b) {
+      var c = C[b.dataset.none];
+      b.disabled = true; b.title = c ? c.label + ': not connected. ' + c.why : 'not connected';
+    });
+    document.querySelectorAll('[data-dot]').forEach(function (d) {
+      var ids = d.dataset.dot.split(','), n = ids.filter(function (id) { return C[id] && C[id].status === 'wired'; }).length;
+      d.className = 'dot' + (n === ids.length ? ' live' : n ? ' seen' : '');
+    });
+
+    // dials
+    var mode = C.mode, ev = C.ev, focus = C.focus;
+    var mi = mode ? mode.positions.indexOf(mode.position) : -1;
+    var evThirds = ev && ev.position !== null ? parseInt(ev.position, 10) * 3 : 0;
+    modeface.style.transform = 'rotate(' + (-Math.max(mi, 0) * MODE_STEP) + 'deg)';
+    evface.style.transform = 'rotate(' + (-evThirds * EV_STEP) + 'deg)';
+    modeface.querySelectorAll('.tick').forEach(function (t, i) { t.classList.toggle('on', i === mi); });
+    evface.querySelectorAll('.tick').forEach(function (t) { t.classList.toggle('on', +t.dataset.ev === evThirds); });
+    var shown = mi >= 0 ? (modes[mi][0] === 'VID' ? 'VID M' : modes[mi][0]) : '?';
+    text($('readout'), shown + ' · ' + evText(evThirds));
+    document.querySelectorAll('[data-dial="ev"]').forEach(function (b) {
+      var i = ev ? ev.positions.indexOf(ev.position) + (+b.dataset.d) : -1;
+      b.disabled = !ev || i < 0 || i >= ev.positions.length;
+      b.title = 'Exposure dial: only −1, 0 and +1 have a reading from the body so far';
+    });
+    document.querySelectorAll('[data-set="focus"]').forEach(function (b) {
+      b.setAttribute('aria-pressed', focus && focus.position === b.dataset.v ? 'true' : 'false');
+    });
+    document.querySelector('#rear .knurl').style.transform = 'rotate(' + (wheel.rear * 18) + 'deg)';
+    if (C.monitor && document.activeElement !== $('s-mon')) $('s-mon').checked = !C.monitor.shut;
+    $('s-card').checked = !!S.card_in;
+    text($('pbtext'), S.playback
+      ? 'this bench was started with the Playback stand-ins: the Playback button, DISP. and the rear wheel work in it.'
+      : 'the Playback button does nothing in this bench. For Playback close it and start start-bench.bat.');
+
+    // screen: only the line under it. The picture itself belongs to pollFrame alone. /state is
+    // up to a quarter of a second old; when this code also set the picture from /state's frame
+    // number it fetched the newest picture again under an old number, and pollFrame then once
+    // more (2026-11-20, a stand-in for this page, 7 s of scrolling text: 5 to 8 of its 22 to 24
+    // picture fetches were for a frame number it already had).
+    var pic = S.picture || {};
+    text($('picinfo'), pic.frames ? 'frame ' + pic.frames + ': ' + pic.shapes + ' shapes painted, ' + pic.skipped +
+      ' not painted' : 'no picture yet');
+
+    // queue
+    var q = $('queue'), rows = [];
+    if (S.tapping) rows.push(['now', 'holding ' + C[S.tapping].label]);
+    S.waiting.forEach(function (n) { rows.push(['next', 'waiting: ' + C[n].label]); });
+    S.log.slice().reverse().forEach(function (l) { rows.push([l[0].toFixed(3) + ' s', l[1]]); });
+    (S.notes || []).slice().reverse().forEach(function (n) { rows.push([n[0], n[1]]); });
+    q.innerHTML = '';
+    if (!rows.length) { var e = document.createElement('li'); e.className = 'empty';
+      e.textContent = 'Nothing sent. Press something on the camera.'; q.appendChild(e); }
+    rows.slice(0, 40).forEach(function (r) {
+      var li = document.createElement('li'), t = document.createElement('time'), s = document.createElement('span');
+      t.textContent = r[0]; s.textContent = r[1]; li.appendChild(t); li.appendChild(s); q.appendChild(li);
+    });
+
+    // what the firmware took in
+    var w = S.seen, saw = $('saw');
+    saw.innerHTML = '';
+    [['mode dial', (S.mode_seen || '?') + '  (byte ' + w.mode_byte.toString(16) + ')'],
+     ['exposure / focus', 'bytes ' + w.ev_byte.toString(16) + ' / ' + w.focus_byte.toString(16)],
+     ['key the firmware sees', (w.key ? '0x' + w.key.toString(16) : 'none') + '  (scanner 0x' + w.scan.toString(16) + ')'],
+     ['chip inputs', w.chip],
+     ['button ladders', [0, 2, 3].map(function (k) { return w.ladders[k].toString(16); }).join(' / ') +
+        '  mask ' + w.mask.toString(16)],
+     ['input reports to the controller', String(S.key_reports)],
+     ['messages to the menu tasks', String(S.menu_msgs)],
+     ['frames counted by the firmware', String(S.frame_counter)]].forEach(function (r) {
+      var d = document.createElement('span'), b = document.createElement('b');
+      b.textContent = r[1]; d.appendChild(document.createTextNode(r[0] + ': ')); d.appendChild(b); saw.appendChild(d);
+    });
+
+    // legend
+    var live = S.controls.filter(function (c) { return c.status === 'wired'; }).length;
+    text($('n-live'), String(live)); text($('n-all'), String(S.controls.length));
+    if (C.touch) text($('touch'), C.touch.down ? 'touch: finger down' : 'touch: click or drag the picture');
+    var nl = $('nolist'); nl.innerHTML = '';
+    S.controls.filter(function (c) { return c.status !== 'wired'; }).forEach(function (c) {
+      var li = document.createElement('li'); li.textContent = c.label + ': ' + c.why; nl.appendChild(li);
+    });
+
+    // details
+    var steps = $('steps'); steps.innerHTML = '';
+    S.steps.forEach(function (s) {
+      var li = document.createElement('li'), d = document.createElement('i');
+      d.className = 'dot' + (s[1] ? ' live' : ''); li.appendChild(d); li.appendChild(document.createTextNode(s[0]));
+      steps.appendChild(li);
+    });
+    text($('hood'), 'turn ' + S.turn + ' · ' + S.tasks_ran + ' of 210 tasks have run\n' +
+      S.cores.map(function (c) { return 'core ' + c[0] + ': ' + c[1] + ' at ' + c[2]; }).join('\n') +
+      '\nruns: ' + Object.keys(S.task_runs).map(function (k) { return 'task ' + k + ' ' + S.task_runs[k]; }).join(', '));
+    text($('msgs'), S.msgs.join('\n') || '(nothing yet)');
+    text($('fwlog'), S.fwlog_on ? (S.fwlog.join('\n') || '(nothing yet)') : '(log is off; start with --log)');
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('button');
+    if (!b || b.disabled || !S) return;
+    if (b.id === 'pause') { post({ type: 'pause', on: !S.paused }); return; }
+    if (b.dataset.key) {
+      if (b.dataset.key === 'rear_push') wheel.rear += 0;
+      post({ type: 'tap', id: b.dataset.key }); return;
+    }
+    if (b.dataset.wheel) { post({ type: 'wheel', id: b.dataset.wheel, dir: b.dataset.dir }); return; }
+    if (b.dataset.dial) {
+      var c = C[b.dataset.dial], d = +b.dataset.d;
+      if (!c) return;
+      var i = c.positions.indexOf(c.position);
+      if (b.dataset.dial === 'mode') i = (i + d + c.positions.length) % c.positions.length;
+      else i = Math.max(0, Math.min(c.positions.length - 1, i + d));
+      post({ type: 'dial', id: b.dataset.dial, value: c.positions[i] }); return;
+    }
+    if (b.dataset.set === 'focus') post({ type: 'dial', id: 'focus', value: b.dataset.v });
+  });
+  $('s-mon').addEventListener('change', function () { post({ type: 'monitor', shut: !this.checked }); });
+  document.querySelectorAll('details.card').forEach(function (d) {
+    try { if (localStorage.getItem('open:' + d.id) === '1') d.open = true; } catch (e) {}
+    d.addEventListener('toggle', function () { try { localStorage.setItem('open:' + d.id, d.open ? '1' : '0'); } catch (e) {} });
+  });
+
+  function poll() {
+    fetch('/state').then(function (r) { return r.json(); }).then(function (s) {
+      if (s.controls) { S = s; render(); }
+      else { $('status').innerHTML = '<span class="pill wait"><b>starting</b></span>'; }
+    }).catch(function () {
+      $('status').innerHTML = '<span class="pill bad"><b>no answer</b> is tools/emu/bench.py running?</span>';
+    }).then(function () { setTimeout(poll, 400); });
+  }
+  poll();
+
+  // The picture has its own loop. It tells the bench which picture it has, and the bench
+  // answers when there is another one (or after 10 s): a new frame shows at once, and nothing
+  // is asked in vain. (Before 2026-11-20: one question every 120 ms, so 8 pictures a second at
+  // most.) Never more than 25 questions a second, and after a failure one every half second.
+  function pollFrame() {
+    var t0 = Date.now(), ok = false;
+    fetch('/frame?after=' + lastFrames).then(function (r) { return r.json(); }).then(function (f) {
+      ok = true;
+      if (f.frames !== lastFrames) {
+        lastFrames = f.frames;
+        if (f.frames) {
+          var img = $('screen'); img.src = '/screen.png?f=' + f.frames; img.hidden = false; $('lcdwait').hidden = true;
+        }
+      }
+    }).catch(function () {}).then(function () {
+      setTimeout(pollFrame, ok ? Math.max(0, 40 - (Date.now() - t0)) : 500);
+    });
+  }
+  pollFrame();
+})();
+</script>
+</body></html>
