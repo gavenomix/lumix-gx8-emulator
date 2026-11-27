@@ -25,6 +25,8 @@ emulator" is not proof of how the hardware behaves.
 - A service-mode start by keys, ROM BACKUP and restore, and a complete power-off
 - Our own small C routine running inside the emulated firmware (`dev/hello_code/`)
 - A C core for speed: menus run at about the real camera's pace
+- A log of every file name the firmware asks its card for (`tools/emu/filelog.py`)
+- The firmware's own frame sequencer and power-off (a timer rule read from the body: see below)
 
 Not there: the shutter and the motion picture button, a real sensor picture, sound, Wi-Fi,
 the viewfinder, video recording.
@@ -50,6 +52,17 @@ the viewfinder, video recording.
 
 Then: `start-bench.bat` (edit the Python path in it if yours differs) and open
 `http://127.0.0.1:8731/`. Tests: `python -P tools/run_tests.py`.
+
+## Changes since the first cut (2026-11-27)
+
+- Timers: a write to a timer's load register restarts a one-shot that ended by itself (ARM SP804
+  behaviour). With it the firmware runs its own frame sequencer and powers itself off; the old
+  model is `GX8_TIMER_RELOAD=0`. Read from one real camera's memory, not guessed.
+- A parked core (`b .` with interrupts open) wakes on an interrupt (`GX8_PARK_WAKE=0` = old rule).
+- The pretend SD card's FAT is the size the GX8's own Format makes (no more "formatted by an
+  external device" notice).
+- `nandwrite.Jobs`: injected jobs now enter in Thumb mode (they crashed before).
+- New: `tools/emu/filelog.py` + `test_filelog.py`.
 
 ## Layout
 

@@ -71,7 +71,7 @@ typedef struct {
 
 /* Timers in gx8smp.py. A channel there is [load, value, control]; value is a Python int that
  * may pass below 0 for a moment, hence 64 bits and signed. */
-typedef struct { uint32_t addr, load, control, pad; int64_t value; uint64_t reads; } gx_chan;
+typedef struct { uint32_t addr, load, control, ended; int64_t value; uint64_t reads; } gx_chan;   /* ended: Timers.ch[..][3] */
 typedef struct { uint32_t irq, pad; int64_t period, left; } gx_periodic;
 typedef struct { int64_t counts; uint32_t id, pad; } gx_event;
 
@@ -323,6 +323,8 @@ static gx_chan *chan_of(gx_machine *m, uint32_t addr) {             /* Timers._c
 
 static int gx_reload_restarts = 1;                                  /* gx8smp.RELOAD_RESTARTS */
 EXPORT void gx_set_timer_reload(int on) { gx_reload_restarts = on; }
+static int gx_park_wakes = 1;                                       /* gx8smp.PARK_WAKES */
+EXPORT void gx_set_park_wake(int on) { gx_park_wakes = on; }
 
 static int timer_read(gx_machine *m, uint32_t addr, uint32_t *v) {  /* 0 = "None" in the Python */
     uint32_t off = addr & 0x1F;
@@ -347,12 +349,14 @@ static void timer_write(gx_machine *m, uint32_t addr, uint32_t value) {
     if (off == 0) {
         c->load = value; c->value = value;
         /* Timers.write, RELOAD_RESTARTS (2026-11-25): an ended mode-2 one-shot with its
-         * interrupt on is started again by a write to its load register. */
-        if (gx_reload_restarts && (c->control & 0xA3) == 0x23) c->control |= 0x80;
+         * interrupt on is started again by a write to its load register. NARROWED 2026-11-26:
+         * only one that ran out by itself (ended; see the Python for the manual's words). */
+        if (gx_reload_restarts && c->ended && (c->control & 0xA3) == 0x23) { c->control |= 0x80; c->ended = 0; }
     }
     else {
         if ((value & 0x80) && !(c->control & 0x80)) c->value = c->load;
         c->control = value;
+        c->ended = 0;
     }
 }
 
@@ -432,7 +436,7 @@ EXPORT int gx_timer_advance(gx_machine *m, int64_t counts) {
                 timer_fire(m, irq);
             }
             if (c->control & 0x40) c->value += c->load;
-            else { c->control &= ~0x80u; c->value = 0; break; }     /* one shot: stops */
+            else { c->control &= ~0x80u; c->value = 0; c->ended = 1; break; }     /* one shot: stops, by itself */
         }
     }
     return 1;
@@ -712,6 +716,7 @@ EXPORT int gx_turn(gx_machine *m, int n, int64_t quantum, uint32_t turn) {
     m->py_error = 0;
     if (s->state == ST_SLEEP && g->npend[n]) s->state = ST_RUN;
     else if (s->state == ST_SPIN && (deliverable(g, n) || !sched_idle(m, n))) s->state = ST_RUN;
+    else if (s->state == ST_PARKED && gx_park_wakes && deliverable(g, n) && !(rreg(c, C->reg_cpsr) & 0x80u)) s->state = ST_RUN;   /* gx8smp.PARK_WAKES */
     if (s->state != ST_RUN) return 0;
     int64_t left = quantum;
     int guard = 0;

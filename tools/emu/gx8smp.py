@@ -67,13 +67,32 @@ COUNTS_PER_TURN = 5400      # timer counts per turn (see class Timers: ours, not
 #   'steps'  the first, exact way: single steps (about fifty times slower; the judge).
 IRQ_MODE = os.environ.get('GX8_IRQ_MODE', 'blocks')
 # Timers: does a write to the load register restart an ended mode-2 one-shot (see Timers.write)?
-# OFF BY DEFAULT (2026-11-26): GX8_TIMER_RELOAD=1 switches it on. It is the truer model [OBS for
-# the firmware's use] and the only one in which the camera powers itself off, but it wakes the
-# firmware's own frame sequencer, and with that 8 checks of test_playback_start.py part C and
-# check 5 of test_live_view.py come out differently (not yet understood: notes/
-# RESTORE_REHEARSAL_2026-11-25.md section 9). test_power_off.py and dev/restore/rehearse.py
-# switch it on for themselves.
-RELOAD_RESTARTS = os.environ.get('GX8_TIMER_RELOAD', '0') == '1'
+# ON BY DEFAULT since 2026-11-26 (GX8_TIMER_RELOAD=0 = the old model, kept as the reference the
+# older results were made with). Why: a body read of that day [HW, notes/BODY_READ_frametask.md]
+# - on the body the frame sequencer's start-up hold is released (13 of 15 words that tell the
+# two models apart, all consequences of that one event), and of the two models only this one
+# reaches that state [EMU]. NOT shown by the read: that every effect of the rule is right -
+# it keeps THREE firmware timers going (2, 6 and 11: interrupts 38, 42, 47), and what the
+# handlers of 2 and 11 do is not read (review, notes/REVIEW_RESULT_timer_rule.md). It is also
+# the only model in which the camera powers itself off. What came out differently with it is
+# OBSERVED AND WORKED AROUND, ITS CAUSE NOT ATTRIBUTED (notes/RESTORE_REHEARSAL_2026-11-25.md
+# sections 9 - 13): the Playback test's rigs had a lens that never answers; the firmware posts
+# 7 x 0x2D102 before each normal frame 0x2D103 (word 0x1D19BF0 = 7; the body: 1) - open.
+# The default was chosen for STATE, not for rates: task rates are further from the body's
+# than the old model's were. That a load write is HOW the hardware restarts the one-shot is
+# [INF medium-high] until the timer block's manual is read.
+# The hole the second opinion named (a one-shot the firmware stopped on purpose was restarted
+# too) is CLOSED since 2026-11-26: a per-channel "ran out by itself" flag, cleared by any
+# control write (Timers.write, with the manual's words; ccore/gx8core.c the same).
+RELOAD_RESTARTS = os.environ.get('GX8_TIMER_RELOAD', '1') == '1'
+# A core found in an endless loop (`b .`) is 'parked'. Until 2026-11-27 it was never run again.
+# But the kernel's task-exit path ENDS in such a loop (0x32DCC) with interrupts open, and a real
+# core leaves it at the next interrupt: on a chip that had gone through a full update, task 157
+# returned there at 1.18 s on the bench rig, core 2 was parked for good and the menu never opened
+# (review, notes/REVIEW_RESULT_card_door.md finding 2). Now a parked core whose interrupts are open
+# is run again when an interrupt is deliverable to it (Core.turn; ccore gx_turn). A `b .` with
+# interrupts masked stays parked: that one is a real stop. GX8_PARK_WAKE=0 = the old rule.
+PARK_WAKES = os.environ.get('GX8_PARK_WAKE', '1') == '1'
 # Which core a Machine gets when it is not told: 'py' = the classes in this file, the
 # reference; 'c' = the same machine with its hot part in tools/emu/ccore/gx8core.c (see
 # Machine.__init__ and gx8ccore.py). test_ccore.py holds the two against each other.
@@ -511,7 +530,14 @@ class Timers:
 
     def __init__(self, machine):
         self.m = machine
-        self.ch = {}                            # channel address -> [load, value, control]
+        self.ch = {}                            # channel address -> [load, value, control, ended]
+        #                                         ended = 1: a one-shot that ran out BY ITSELF and has
+        #                                         had no control write since (see write)
+        self.restarts = collections.Counter()   # (channel, kind) -> load writes to a halted mode-2
+        #                                         one-shot: 'ended' = it ran out by itself (restarted),
+        #                                         'stopped' = the firmware's own control write left it
+        #                                         off (NOT restarted since 2026-11-26, step 0 of
+        #                                         notes/PLAN_card_door.md). Python core only.
         self.clock = 0
         self.reads = collections.Counter()      # channel address -> reads of +4
         self.writes = []                        # (addr, value), first 200
@@ -530,7 +556,7 @@ class Timers:
         self.periodic.append([irq, period, period])
 
     def _ch(self, addr):
-        return self.ch.setdefault(addr & ~0x1F, [0, 0, 0])
+        return self.ch.setdefault(addr & ~0x1F, [0, 0, 0, 0])
 
     def read(self, addr, size):
         off = addr & 0x1F
@@ -560,12 +586,31 @@ class Timers:
             # 11 expiries that way; [INF high] that the hardware restarts on it (not seen on
             # the body). Without it that countdown stopped at 1 and the firmware's frame
             # sequencer stayed on hold (notes/RESTORE_REHEARSAL_2026-11-25.md section 8).
-            if RELOAD_RESTARTS and c[2] & 0xA3 == 0x23:
-                c[2] |= 0x80
+            # NARROWED 2026-11-26 (the second opinion's condition 1): only a one-shot that RAN
+            # OUT BY ITSELF (c[3], set in advance, cleared by any control write). The block is
+            # ARM's SP804 dual timer by its register layout and the driver's control values
+            # [INF high: +0 load, +4 value, +8 control, +0xC clear, +0x18 background load, second
+            # channel at +0x20; modes 0 / 1 / 2 = control 0x02 / 0x42 / 0x03]. Its manual (ARM
+            # DDI 0271D, 2.2.6 "One-shot mode") [OBS, the manual]: "when the count reaches zero
+            # ... an interrupt is generated and the counter halts"; "One-shot mode can be
+            # retriggered by writing a new value to the TimerXLoad Register"; a load write starts
+            # the count "if enabled". So a channel the firmware switched off (TimerEn = 0) is NOT
+            # started by a load write - which the test `control & 0xA3 == 0x23` alone could not
+            # tell from an ended one, because advance() clears bit 7 at the end.
+            # STILL NOT THE HARDWARE'S WAY, known: the manual has TimerEn as a plain read / write
+            # bit, so on the chip it stays 1 after the end; ours reads back 0 (the firmware's
+            # start / stop FUN_00021e66 reads control and writes it back with bit 7 changed).
+            # And a re-enabled counter goes on "from the current value" there; ours reloads.
+            if c[2] & 0xA3 == 0x23:
+                self.restarts[addr & ~0x1F, 'ended' if c[3] else 'stopped'] += 1
+                if RELOAD_RESTARTS and c[3]:
+                    c[2] |= 0x80
+                    c[3] = 0
         else:
             if value & 0x80 and not c[2] & 0x80:
                 c[1] = c[0]
             c[2] = value
+            c[3] = 0
 
     def _irq(self, chan):
         idx = ((chan - self.BASE) >> 12) * 2 + ((chan >> 5) & 1)
@@ -608,6 +653,7 @@ class Timers:
                 else:
                     c[2] &= ~0x80                       # one shot: stops
                     c[1] = 0
+                    c[3] = 1                            # ... by itself (see write)
                     break
 
 
@@ -1493,6 +1539,8 @@ class Core:
             self.state = 'run'
         elif self.state == 'spin' and (gic.deliverable(n) or not self._sched_idle()):
             self.state = 'run'
+        elif self.state == 'parked' and PARK_WAKES and gic.deliverable(n) and not self.cpsr() & 0x80:
+            self.state = 'run'                      # see PARK_WAKES
         if self.state != 'run':
             return False
         self.m.cur = self

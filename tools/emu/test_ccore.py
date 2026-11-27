@@ -91,7 +91,7 @@ def every_round(m):
     yield 'enabled shared interrupts', sorted(g.enabled)
     yield 'enabled per-core interrupts', [sorted(s) for s in g.enabled_local]
     yield 'interrupt log length', len(g.log)
-    yield 'timer channels in order (address, load, value, control)', [(a, c[0], c[1], c[2]) for a, c in t.ch.items()]
+    yield 'timer channels in order (address, load, value, control, ended)', [(a, c[0], c[1], c[2], c[3]) for a, c in t.ch.items()]
     yield 'periodic sources (irq, period, left)', [tuple(p) for p in t.periodic]
     yield 'one-shot events (counts left, callback)', [(e[0], _fn_name(e[1])) for e in t.events]
     yield 'timer interrupts fired', sorted(t.fired.items())

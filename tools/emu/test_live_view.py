@@ -12,9 +12,13 @@ Part A, lens '15mm', 2.5 pretend s on the shooting screen:
      n x 0xE0000; the body was seen at n = 0 and 1, the emulator also goes to n = 2), row word
      0x000E000E, window 0x028001E0 / 0x48 / 0x000D000D - the body's values word for word;
   4. task 45's flags + 0 / + 4 / + 0x18 / + 0x38 are 2 / 2 / 0 / 0 as on the body;
-  5. the image processor got live starts - one a frame, 25 to 35 a second (the firmware writes
-     its start in bursts of five) - and they name a 1,732 x 782 source (the body's live-view job
-     reads a 1,728 x 778 one);
+  5. the image processor got live starts (the firmware writes its start in bursts of five) and
+     they name a 1,732 x 782 source (the body's live-view job reads a 1,728 x 778 one).
+     CHANGED 2026-11-26 with the timer rule as the default: the firmware's own frame sequencer
+     posts the frame messages now, and a live start comes with each NORMAL frame (0x2D103);
+     its exposure program asks for 7 frames an exposure here (word 0x1D19BF0; the body had 1
+     [HW, ram/liveview]), so about 4 starts a second, not 30 - the check takes 2 to 35. With
+     GX8_TIMER_RELOAD=0 (the old model, our forced message every frame) it is 25 to 35 as before;
   6. the viewers get the sensor picture for the plane, in the firmware's window (40, 0, 640,
      480); no firmware error, no core stopped;
   7. Playback still works from there: the Playback button gives screen 0x3001 and the plane no
@@ -28,16 +32,30 @@ Part A, lens '15mm', 2.5 pretend s on the shooting screen:
 Part B, lens 'none', 3 pretend s: the focal-length question (screen 0x10CF) with plane A on a
   live buffer under it.
 
---wrong nolive    the rig without live=True: must fail (1 - 6).
+--wrong nolive    the rig without live=True: must fail (1 - 6 with the old timer model; with the
+                  rule, the default, only 5 and 6 fail - review 2026-11-26: no variant shows
+                  that checks 1 - 4 can fail in the default model; a silent-lens live rig would).
+--wrong silentlens  ADDED 2026-11-26 (step 0 of notes/PLAN_card_door.md): the live rig with a lens
+                  that never answers (lens=None, a state no body has). Must fail in the DEFAULT
+                  timer model. Seen 2026-11-26: checks 2, 3, 5 and 6 fail; 1 and 4 still pass, so
+                  NO variant shows yet that checks 1 and 4 can fail in the default model.
 --wrong novalid   the normal frame message, but the three "valid" words left 0: must fail.
+                  CHANGED 2026-11-26: this variant runs the OLD timer model (it sets
+                  GX8_TIMER_RELOAD=0 for itself). With the timer rule, the default since that
+                  day, the firmware's own frame sequencer sets the three words to 1 / 1 / 1
+                  itself (the body's values [HW]) and our words are not needed [EMU], so the
+                  variant could not fail there.
 --wrong noarmed   live starts not answered: must fail (5).
 --wrong nolook    the look switched off (Sensor.look = False): must fail (8).
-Offline. Run:  C:\\Python314\\python -P tools/emu/test_live_view.py [--wrong nolive|novalid|noarmed|nolook]
+Offline. Run:  C:\\Python314\\python -P tools/emu/test_live_view.py [--wrong nolive|silentlens|novalid|noarmed|nolook]
 """
 import os
 import struct
 import sys
 
+if '--wrong' in sys.argv and sys.argv[sys.argv.index('--wrong') + 1:][:1] == ['novalid']:
+    os.environ['GX8_TIMER_RELOAD'] = '0'            # see the text above: an old-model variant
+    os.environ.pop('GX8_FRAME_MSG', None)
 sys.path.insert(0, os.path.dirname(__file__))
 import bench  # noqa: E402
 import cardfiles  # noqa: E402
@@ -90,7 +108,8 @@ def part_a(wrong):
     print('-- A: 15 mm, shooting screen')
     if wrong == 'novalid':
         exp_frames.VALID = (0, 0, 0)
-    rig = bench.Rig(card=cardfiles.picture_card(), playback=True, lens='15mm', live=wrong != 'nolive')
+    rig = bench.Rig(card=cardfiles.picture_card(), playback=True, lens=None if wrong == 'silentlens' else '15mm',
+                    live=wrong != 'nolive')
     m = rig.m
     if wrong == 'noarmed':
         m.isp.answer_armed = False
@@ -107,8 +126,12 @@ def part_a(wrong):
     isp = getattr(m, 'isp', None)
     armed = [j for j in isp.jobs if j.get('armed')]
     per_s = isp.armed / max(0.1, m.timers.clock / 27e6 - 0.8)          # live view is up from about 0.8 s
-    check('5 live starts answered once a frame, source 1,732 x 782', 25 <= per_s <= 35 and any(j['src_size'] == [1732, 782] for j in armed),
-          '%d answered; sources %s' % (isp.armed, sorted({tuple(j['src_size']) for j in armed})))
+    old_timer = not bench.gx8smp.RELOAD_RESTARTS
+    lo, hi = (25, 35) if old_timer else (2, 35)
+    check('5 live starts answered (%s), source 1,732 x 782' % ('once a frame' if old_timer else 'once a normal frame'),
+          lo <= per_s <= hi and any(j['src_size'] == [1732, 782] for j in armed),
+          '%d answered, %.1f a second; frames an exposure %d; sources %s' % (
+              isp.armed, per_s, m.u32(0x1D19BF0), sorted({tuple(j['src_size']) for j in armed})))
     pic, key = picplane.Shown().look(m, screen(m))
     dead = [(c.n, c.why) for c in m.cores if c.state in ('dead', 'parked')]
     check('6 viewers get the sensor picture in the window; no error',
@@ -184,8 +207,8 @@ def part_b():
 
 def main():
     wrong = sys.argv[sys.argv.index('--wrong') + 1] if '--wrong' in sys.argv else None
-    if wrong not in (None, 'nolive', 'novalid', 'noarmed', 'nolook'):
-        raise SystemExit('--wrong nolive | novalid | noarmed | nolook')
+    if wrong not in (None, 'nolive', 'silentlens', 'novalid', 'noarmed', 'nolook'):
+        raise SystemExit('--wrong nolive | silentlens | novalid | noarmed | nolook')
     part_a(wrong)
     if not wrong:
         part_b()

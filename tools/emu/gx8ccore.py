@@ -76,7 +76,7 @@ class GxGicState(ctypes.Structure):
 
 class GxChan(ctypes.Structure):
     _fields_ = [('addr', ctypes.c_uint32), ('load', ctypes.c_uint32), ('control', ctypes.c_uint32),
-                ('pad', ctypes.c_uint32), ('value', ctypes.c_int64), ('reads', ctypes.c_uint64)]
+                ('ended', ctypes.c_uint32), ('value', ctypes.c_int64), ('reads', ctypes.c_uint64)]
 
 
 class GxPeriodic(ctypes.Structure):
@@ -143,6 +143,7 @@ PROTOTYPES = {                  # name: (result, arguments)
     'gx_timer_read': (_I, (_P, _U, _U32P)),
     'gx_timer_write': (None, (_P, _U, _U)),
     'gx_set_timer_reload': (None, (_I,)),
+    'gx_set_park_wake': (None, (_I,)),
     'gx_timer_after': (_I, (_P, _I64, _U)),
     'gx_timer_add_periodic': (_I, (_P, _U, _I64)),
     'gx_timer_next': (_I, (_P, _I64P)),
@@ -234,7 +235,8 @@ def _load():
         except AttributeError:
             raise CcoreError('the library has no %s' % name)
         f.restype, f.argtypes = res, args
-    lib.gx_set_timer_reload(1 if os.environ.get('GX8_TIMER_RELOAD', '0') == '1' else 0)   # gx8smp.RELOAD_RESTARTS
+    lib.gx_set_timer_reload(1 if os.environ.get('GX8_TIMER_RELOAD', '1') == '1' else 0)   # gx8smp.RELOAD_RESTARTS
+    lib.gx_set_park_wake(1 if os.environ.get('GX8_PARK_WAKE', '1') == '1' else 0)         # gx8smp.PARK_WAKES
     for name in list(HOOKS.values()) + ['gx_mmio_read', 'gx_mmio_write']:
         if not hasattr(lib, name):
             raise CcoreError('the library has no %s' % name)
@@ -473,7 +475,7 @@ class CTimers:
     @property
     def ch(self):
         t = self._t
-        return {c.addr: [c.load, c.value, c.control] for c in t.chan[:t.nchan]}
+        return {c.addr: [c.load, c.value, c.control, c.ended] for c in t.chan[:t.nchan]}
 
     @property
     def reads(self):

@@ -56,13 +56,15 @@ FRAME_INFO, POSTER, MSG = 0x01D1A2D4, 0x00258C26, 0x0002D102
 LIVE_MSG = 0x0002D103                    # the normal frame message (see ADDED 2026-11-25)
 VALID_OFF, VALID = 0x280, (1, 1, 1)      # frame information + 0x280 / 284 / 288: the body's values [HW]
 STATE, FLAGS = 0x01C77BFC, 0x01C7B9FC
-# CHANGED 2026-11-25 / 26: WITH THE TIMER RULE ON (gx8smp.RELOAD_RESTARTS, GX8_TIMER_RELOAD=1;
-# off by default) our frame message is not sent. Then the firmware's own frame sequencer (FUN_0025c386, on
+# CHANGED 2026-11-25 / 26: WITH THE TIMER RULE ON (gx8smp.RELOAD_RESTARTS; the default since
+# 2026-11-26, GX8_TIMER_RELOAD=0 = off) our frame message is not sent. Then the firmware's own frame sequencer (FUN_0025c386, on
 # interrupt 192) leaves its start-up hold at 0.45 pretend s and posts the frame messages
 # itself: 0x2D101 once, then 0x2D102 / 0x2D103 per frame, 0x2D104 / 0x2D106 in Playback,
 # 0x2D105 when it is told to stop [EMU]. What this module still supplies is the two
 # interrupts per frame (192, 193) and, with live=True, the three "valid" words of the frame
 # information. The routine at STUB is still installed but its interrupt is not raised.
+# ADDED 2026-11-26 [EMU]: with the rule the firmware also sets the three "valid" words itself
+# (1 / 1 / 1 with ours left at 0), so what this module supplies then is the two interrupts.
 # GX8_FRAME_MSG=1 sends our message as before (needed with GX8_TIMER_RELOAD=0, the old timer
 # model, where the sequencer stays on hold); the text above describes that older state.
 # WITHOUT interrupt 192 (irq192=False: the plain bench rig, the experiment as it was before

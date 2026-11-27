@@ -39,6 +39,7 @@ TESTS = [  # (flag, script, extra args)
     ('-P', 'emu/test_lens.py', []),
     ('-P', 'emu/test_live_view.py', []),
     ('-P', 'emu/test_power_off.py', []),
+    ('-P', 'emu/test_filelog.py', []),
     ('-P', 'emu/test_boot_chain.py', []),
     ('-I', 'nand/test_gx8nand.py', []),
     ('-I', 'nand/gx8_cbw.py', ['--selftest']),

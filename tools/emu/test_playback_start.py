@@ -171,7 +171,13 @@ def run_one(label, playback, card=True, wrong=None, pictures=0):
         exp_axes.attach = lambda m, **k: None
     if wrong == 'noisp':
         exp_isp.attach = lambda m: None
-    bench.Rig.__init__ = lambda self, *a, **k: orig(self, *a, **dict(k, playback=playback, card=card))
+    # CHANGED 2026-11-26: the Playback rigs get the 15 mm stand-in. Until then they ran with
+    # lens=None - a lens that is believed mounted and never answers, a state no body has - and
+    # with the timer rule (the default since that day) the firmware then ends on the
+    # focal-length question 0x10CF after the first leave of Playback: 8 checks of B / C failed.
+    # With the 15 mm all pass under both timer models (notes/RESTORE_REHEARSAL_2026-11-25.md 10).
+    bench.Rig.__init__ = lambda self, *a, **k: orig(self, *a, **dict(
+        k, playback=playback, card=card, lens='15mm' if playback else None))
     try:
         w = walk.Walker(os.path.join(OUT, label))
     finally:

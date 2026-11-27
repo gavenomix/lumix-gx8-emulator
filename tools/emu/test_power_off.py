@@ -18,8 +18,8 @@ LUMIX logo, then off]:
      chip's own memory: core 0 ends at 0x60008000, nothing else stops a core.
   6. the firmware drew something after the lever went (the logo screen): at least one frame.
 
-The test switches the timer rule on for itself (GX8_TIMER_RELOAD=1; off by default, gx8smp).
---wrong oldtimer   the default timer model (GX8_TIMER_RELOAD=0: an ended
+The test switches the timer rule on for itself (GX8_TIMER_RELOAD=1; the default since 2026-11-26, gx8smp).
+--wrong oldtimer   the old timer model (GX8_TIMER_RELOAD=0: an ended
                    one-shot is not restarted by a write to its load register) with our forced
                    frame message: the firmware's frame sequencer stays on hold and the
                    power-off stops waiting for the last frame. Must fail (1 - 5).

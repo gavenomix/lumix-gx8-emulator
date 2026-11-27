@@ -593,7 +593,7 @@ class Jobs:
             if state['injected'] is None:
                 for c in mm.cores:
                     if c.state == 'sleep' and c.pc() == IDLE_AFTER_WFI:
-                        c.uc.reg_write(UC_ARM_REG_PC, CODE + INJECT)
+                        c.uc.reg_write(UC_ARM_REG_PC, (CODE + INJECT) | 1)    # | 1: stay in Thumb (an even PC write switches Unicorn to ARM; found 2026-11-27)
                         c.state, c.why = 'run', None
                         state['injected'] = (mm.turn, c.n, c.uc.reg_read(UC_ARM_REG_SP))
                         break

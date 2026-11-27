@@ -152,9 +152,14 @@ def _chs(lba, heads=255, spt=63):
 def fat32_layout(total_sectors, spc=64, unit=8192):
     """Sizes of a FAT32 volume by the SD file-system rules for SDHC: the partition starts one
     boundary unit (4 MiB = 8192 sectors) into the card, and the reserved area is stretched
-    so that the first cluster starts on a boundary unit too. Returns a dict."""
+    so that the first cluster starts on a boundary unit too. Returns a dict.
+    CHANGED 2026-11-26: the table is the SMALLEST that holds the clusters (grown from 1). Until
+    then it was sized from the whole card and came out one sector too big (1895, reserved 4402,
+    for the 8 GB card); the firmware's own Format, run in the emulator, writes 1894 / 4404
+    [EMU, the 8 GB card only; other sizes were not compared with the firmware], and with the bigger table the firmware puts up "This card was formatted by an
+    external device and is not suitable for recording" (message 0x85) [EMU]."""
     start = unit
-    fat = -(-(total_sectors // spc) * 32 // (SECTOR * 8))
+    fat = 1
     while True:
         reserved = unit - (2 * fat) % unit
         if reserved < 9:
@@ -165,6 +170,18 @@ def fat32_layout(total_sectors, spc=64, unit=8192):
         if need <= fat:
             break
         fat = need
+    # CHANGED 2026-11-26 (review): growing from 1 can stop one or more sectors above the smallest
+    # table on big cards (from about 16 GB), because the reserved area jumps with the table's
+    # size; step down while a smaller table still holds its clusters.
+    while fat > 1:
+        f = fat - 1
+        r = unit - (2 * f) % unit
+        if r < 9:
+            r += unit
+        c = (total_sectors - start - (r + 2 * f)) // spc
+        if -(-(c + 2) * 32 // (SECTOR * 8)) > f:
+            break
+        fat, reserved, data_start, clusters = f, r, r + 2 * f, c
     return {'start': start, 'size': total_sectors - start, 'spc': spc, 'reserved': reserved,
             'fat': fat, 'data_start': data_start, 'clusters': clusters}
 
@@ -174,8 +191,9 @@ def make_fat32(total_sectors=15_523_840, label='NO NAME', volume_id=0x20151119, 
     """A newly formatted card: MBR with one FAT32 partition, boot sector + FSInfo (and their
     copies at +6), two FATs, an empty root directory in cluster 2. dcim=True adds an empty
     DCIM folder (cluster 3). 15,523,840 sectors = a "8 GB" card (7.4 GiB). The format is by
-    the book (SD file-system layout, FAT32 specification); it is NOT a copy of what the GX8's
-    own Format writes — nobody has compared them yet."""
+    the book (SD file-system layout, FAT32 specification). Compared 2026-11-26 with what the GX8's
+    own Format writes in the emulator [EMU]: the same MBR, boot sector and FSInfo but for the
+    volume id and the label (the firmware writes "LUMIX"); the table size was fixed that day."""
     lay = fat32_layout(total_sectors)
     img = SparseImage(total_sectors)
     p0, size = lay['start'], lay['size']
