@@ -64,6 +64,25 @@ Then: `start-bench.bat` (edit the Python path in it if yours differs) and open
 - `nandwrite.Jobs`: injected jobs now enter in Thumb mode (they crashed before).
 - New: `tools/emu/filelog.py` + `test_filelog.py`.
 
+## Project news (2026-12-03)
+
+The emulator code here has not changed since 2026-11-27. What it has been used for since:
+
+- **Own code has run on a real GX8, from RAM only.** A small routine was written into free RAM over
+  the USB service interface and hooked into the screen redraw; it drew on the camera's own monitor.
+  A lever off / on keeps it (a restart that keeps RAM), a battery pull clears it. The flash chip was
+  not written. Rehearsed here first.
+- **Photo Style colour is a 16-direction hue engine** in the Cb / Cr plane (per direction two gains
+  and a hue shift, plus four master gains), one record per style. Checked on the camera by changing
+  one style's record in RAM and measuring photographs of a target.
+- **Video, read-only:** the body records H.264 High, 8-bit 4:2:0; no bit-depth switch found on the
+  path to the encoder. The format table holds more modes than the menu offers.
+- **A loader for mods from the SD card** (in RAM, one hook, a checked file, bad files ignored) runs
+  end to end in this emulator. On the camera its bytes have been placed in RAM and read back, not
+  yet switched on.
+
+None of that code is in this repository yet; "works in the emulator" is not "works on the camera".
+
 ## Layout
 
 - `tools/emu/` - the emulator. `gx8smp.py` is the machine, `ccore/gx8core.c` its fast core,
